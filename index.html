@@ -99,6 +99,7 @@ label.file input{display:none}
 <select id="dictLang">
 <option value="zh">默写中文意思</option>
 <option value="en">默写英文意思</option>
+<option value="de">默写德文</option>
 </select>
 <button class="btn gray" id="btnNewDict">换一个</button>
 </div>
@@ -118,6 +119,9 @@ label.file input{display:none}
 <script>
 const KEY='germanWords.v1';
 let words=load(),cardQueue=[],currentCard=null,cardFlipped=false;
+let masteredCard=new Set(JSON.parse(localStorage.getItem('masteredCard')||'[]'));
+let masteredDict=new Set(JSON.parse(localStorage.getItem('masteredDict')||'[]'));
+function saveMastered(){localStorage.setItem('masteredCard',JSON.stringify([...masteredCard]));localStorage.setItem('masteredDict',JSON.stringify([...masteredDict]))}
 let cardKnow=0,cardUnknown=0,currentDict=null,dictRight=0,dictWrong=0,wrongList=[];
 
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return[]}}
@@ -232,7 +236,7 @@ rateRange.oninput=()=>{
 let deVoice=null;
 function pickVoice(){
   const vs=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith('de'));
-  deVoice=vs.find(v=>v.name.includes('Google'))||vs.find(v=>v.localService)||vs[0]||null;
+  deVoice=vs.find(v=>v.localService)||vs[0]||null;
 }
 if(window.speechSynthesis){
   pickVoice();
@@ -240,12 +244,14 @@ if(window.speechSynthesis){
 }
 function speak(text){
   if(!text||!window.speechSynthesis)return;
-  speechSynthesis.cancel();
-  const u=new SpeechSynthesisUtterance(text);
-  u.lang='de-DE';
-  if(deVoice)u.voice=deVoice;
-  u.rate=speechRate;
-  speechSynthesis.speak(u);
+  setTimeout(()=>{
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang='de-DE';
+    if(deVoice)u.voice=deVoice;
+    u.rate=speechRate;
+    speechSynthesis.resume();
+    speechSynthesis.speak(u);
+  },80);
 }
 btnSpeak.onclick=e=>{e.stopPropagation();if(currentCard)speak(currentCard.de)};
 btnSpeak2.onclick=()=>{if(currentDict)speak(currentDict.de)};
@@ -258,7 +264,9 @@ return a;
 
 function nextCard(){
 if(!words.length){currentCard=null;cardDe.textContent='先去导入单词';cardMean.style.display='none';return}
-if(!cardQueue.length)cardQueue=shuffle(words);
+cardQueue=cardQueue.filter(w=>!masteredCard.has(w.de));
+if(!cardQueue.length)cardQueue=shuffle(words.filter(w=>!masteredCard.has(w.de)));
+if(!cardQueue.length){currentCard=null;cardDe.textContent='全部掌握了';cardMean.style.display='none';return}
 currentCard=cardQueue.pop();cardFlipped=false;
 cardDe.textContent=currentCard.de;
 cardMean.textContent=currentCard.zh+(currentCard.en?'  ·  '+currentCard.en:'');
@@ -271,8 +279,9 @@ if(!currentCard)return;
 cardFlipped=!cardFlipped;
 cardMean.style.display=cardFlipped?'block':'none';
 cardTip.textContent=cardFlipped?'点“认识”或“不认识”':'点击卡片翻面';
+if(cardFlipped)speak(currentCard.de);
 };
-btnKnow.onclick=()=>{if(currentCard){cardKnow++;nextCard()}};
+btnKnow.onclick=()=>{if(currentCard){cardKnow++;masteredCard.add(currentCard.de);saveMastered();nextCard()}};
 btnUnknown.onclick=()=>{if(currentCard){cardUnknown++;cardQueue.unshift(currentCard);nextCard()}};
 btnNextCard.onclick=nextCard;
 
@@ -285,13 +294,19 @@ function stripLead(s){
   return s.replace(/^(to|a|an|the)/,'');
 }
 function answersOf(w,lang){
+  if(lang==='de'){
+    const full=norm(w.de);
+    const noArt=full.replace(/^(der|die|das)/,'');
+    const alt=s=>s.replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss');
+    return [full,noArt,alt(full),alt(noArt)];
+  }
   const raw=(lang==='en'?w.en:w.zh).replace(/\(.*?\)|（.*?）/g,'');
   return raw.split(/[/；;、]/).map(x=>stripLead(norm(x))).filter(Boolean);
 }
 
 function newDict(){
 const lang=dictLang.value;
-const pool=words.filter(w=>answersOf(w,lang).length);
+const pool=words.filter(w=>answersOf(w,lang).length&&!masteredDict.has(w.de));
 dictResult.textContent='';dictResult.className='result';dictInput.value='';
 if(!pool.length){
 currentDict=null;
@@ -301,7 +316,9 @@ return;
 let next;
 do{next=pool[Math.floor(Math.random()*pool.length)]}
 while(pool.length>1&&currentDict&&next.de===currentDict.de);
-currentDict=next;dictDe.textContent=currentDict.de;dictInput.focus();updateDictStats();
+currentDict=next;dictDe.textContent=lang==='de'?currentDict.zh:currentDict.de;
+dictInput.placeholder=lang==='de'?'输入德文，按回车提交':'输入意思，按回车提交';
+speak(currentDict.de);
 }
 function updateDictStats(){
 dictStats.textContent='本次：答对 '+dictRight+' · 答错 '+dictWrong;
@@ -311,16 +328,20 @@ function checkDict(){
 if(!currentDict)return;
 const lang=dictLang.value,input=norm(dictInput.value);
 if(!input){dictResult.className='result err';dictResult.textContent='先输入意思。';return}
-if(answersOf(currentDict,lang).includes(stripLead(input))){
-dictRight++;dictResult.className='result ok';
+speak(currentDict.de);
+const cmp=lang==='en'?stripLead(input):input;
+if(answersOf(currentDict,lang).includes(cmp)){
+dictRight++;masteredDict.add(currentDict.de);saveMastered();dictResult.className='result ok';
 dictResult.textContent='✓ 对了：'+currentDict.de+' = '+currentDict.zh+(currentDict.en?'（'+currentDict.en+'）':'');
-updateDictStats();setTimeout(newDict,900);
+updateDictStats();
+setTimeout(newDict,Math.max(1600,currentDict.de.length*110));
 }else{
 dictWrong++;
 if(!wrongList.some(w=>w.de===currentDict.de))wrongList.push(currentDict);
 dictResult.className='result err';
-dictResult.textContent='✗ 不对，正确答案：'+(lang==='en'?currentDict.en:currentDict.zh)+'。再试一次或换一个。';
+dictResult.textContent='✗ 不对，正确答案：'+(lang==='de'?currentDict.de:lang==='en'?currentDict.en:currentDict.zh)+'。再试一次或换一个。';
 updateDictStats();
+
 }
 }
 btnCheck.onclick=checkDict;

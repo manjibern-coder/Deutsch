@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>德语单词</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,"Microsoft YaHei",sans-serif;background:#f5f7fa;color:#1f2a44}
+.wrap{max-width:860px;margin:auto;padding:24px 16px 48px}
+h1{margin:0 0 4px;font-size:24px}.sub{color:#667085;margin:0 0 20px;font-size:14px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.tabs button{padding:10px 18px;border:1px solid #d0d5dd;background:#fff;border-radius:8px;cursor:pointer;font-size:15px}
+.tabs button.active{background:#175cd3;color:#fff;border-color:#175cd3}
+.panel{display:none;background:#fff;border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(16,24,40,.08)}
+.panel.active{display:block}
+textarea,input,select{width:100%;padding:10px 12px;border:1px solid #d0d5dd;border-radius:8px;font-size:15px;font-family:inherit}
+textarea{min-height:160px;resize:vertical;line-height:1.7}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.row>*{flex:1;min-width:120px}.row .grow2{flex:2}
+.btn{padding:10px 16px;border:0;border-radius:8px;background:#175cd3;color:#fff;cursor:pointer;font-size:15px}
+.btn.gray{background:#eaecf0;color:#1f2a44}.btn.red{background:#f04438}.btn.green{background:#12b76a}
+.hint{color:#667085;font-size:13px;line-height:1.7}
+.msg{margin-top:12px;font-size:14px;min-height:20px}.ok{color:#067647}.err{color:#b42318}
+table{width:100%;border-collapse:collapse;margin-top:12px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid #eaecf0}
+th{color:#667085;font-size:13px;font-weight:500}
+.del{border:0;background:none;color:#b42318;cursor:pointer}
+.card{border:1px solid #d0d5dd;border-radius:12px;min-height:240px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:32px 16px;cursor:pointer;text-align:center;user-select:none}
+.card .de{font-size:40px;font-weight:600}.card .mean{font-size:22px;color:#175cd3}
+.card .tip{color:#98a2b3;font-size:13px}
+.big{font-size:36px;font-weight:600;text-align:center;margin:16px 0}
+.result{text-align:center;font-size:17px;margin-top:14px;min-height:26px}
+.stats{color:#667085;font-size:14px}
+.speak{border:1px solid #d0d5dd;background:#fff;border-radius:8px;padding:6px 14px;cursor:pointer}
+label.file{padding:10px 16px;border-radius:8px;background:#eaecf0;cursor:pointer;text-align:center}
+label.file input{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>德语单词</h1>
+<p class="sub">手动导入 · 卡片随机 · 默写意思。数据存在本机浏览器里。</p>
+<p>语速 <input type="range" id="rateRange" min="0.5" max="1.5" step="0.1" style="width:180px;vertical-align:middle"> <span id="rateVal"></span></p>
+
+<div class="tabs">
+<button data-tab="import" class="active">导入</button>
+<button data-tab="list">单词库 <span id="count"></span></button>
+<button data-tab="card">卡片模式</button>
+<button data-tab="dict">默写模式</button>
+</div>
+
+<section class="panel active" id="panel-import">
+<textarea id="importText" placeholder="一行一个：&#10;der Hund | dog | 狗&#10;das Haus | house | 房子&#10;lernen | to learn | 学习&#10;&#10;英文可以不填：der Hund | | 狗"></textarea>
+<div class="row">
+<button class="btn" id="btnImport">导入到单词库</button>
+<button class="btn gray" id="btnSample">填入示例</button>
+</div>
+<p class="hint">格式：德语 | 英文 | 中文。按粘贴顺序进入单词库，重复德语自动跳过。中文多个意思用 / 分隔，如 学习/学会，默写答中任意一个算对。</p>
+<div class="msg" id="importMsg"></div>
+<hr style="border:0;border-top:1px solid #eaecf0;margin:24px 0">
+<p style="font-weight:600;margin:0">单个添加</p>
+<div class="row">
+<input id="oneDe" placeholder="德语，如 der Hund">
+<input id="oneEn" placeholder="英文（可空）">
+<input id="oneZh" placeholder="中文">
+</div>
+<div class="row"><button class="btn" id="btnAddOne">添加</button></div>
+</section>
+
+<section class="panel" id="panel-list">
+<input id="search" placeholder="搜索德语 / 英文 / 中文">
+<div id="listBox"></div>
+<div class="row">
+<button class="btn gray" id="btnExport">导出备份 JSON</button>
+<label class="file">导入备份<input type="file" id="fileImport" accept=".json"></label>
+<button class="btn red" id="btnClear">清空单词库</button>
+</div>
+<p class="hint">换浏览器或清缓存前先导出。导入备份会覆盖当前单词库。</p>
+</section>
+
+<section class="panel" id="panel-card">
+<div class="card" id="flashCard">
+<div class="de" id="cardDe">先去导入单词</div>
+<div class="mean" id="cardMean" style="display:none"></div>
+<button class="speak" id="btnSpeak" type="button">🔊 发音</button>
+<div class="tip" id="cardTip">点击卡片翻面</div>
+</div>
+<div class="row">
+<button class="btn red" id="btnUnknown">不认识</button>
+<button class="btn green" id="btnKnow">认识</button>
+<button class="btn gray" id="btnNextCard">下一张</button>
+</div>
+<p class="stats" id="cardStats"></p>
+</section>
+
+<section class="panel" id="panel-dict">
+<div class="row" style="margin-top:0">
+<select id="dictLang">
+<option value="zh">默写中文意思</option>
+<option value="en">默写英文意思</option>
+</select>
+<button class="btn gray" id="btnNewDict">换一个</button>
+</div>
+<div class="big" id="dictDe">先去导入单词</div>
+<div style="text-align:center"><button class="speak" id="btnSpeak2" type="button">🔊 发音</button></div>
+<div class="row">
+<input id="dictInput" class="grow2" placeholder="输入意思，按回车提交">
+<button class="btn" id="btnCheck">提交</button>
+<button class="btn gray" id="btnShowAnswer">看答案</button>
+</div>
+<div class="result" id="dictResult"></div>
+<p class="stats" id="dictStats"></p>
+<div id="wrongBox"></div>
+</section>
+</div>
+
+<script>
+const KEY='germanWords.v1';
+let words=load(),cardQueue=[],currentCard=null,cardFlipped=false;
+let cardKnow=0,cardUnknown=0,currentDict=null,dictRight=0,dictWrong=0,wrongList=[];
+
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return[]}}
+function save(){localStorage.setItem(KEY,JSON.stringify(words));
+document.getElementById('count').textContent=words.length?'('+words.length+')':''}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+
+document.querySelectorAll('.tabs button').forEach(btn=>{
+btn.onclick=()=>{
+document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('active'));
+document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+btn.classList.add('active');
+document.getElementById('panel-'+btn.dataset.tab).classList.add('active');
+if(btn.dataset.tab==='list')renderList();
+if(btn.dataset.tab==='card'&&!currentCard)nextCard();
+if(btn.dataset.tab==='dict'&&!currentDict)newDict();
+}});
+
+function addWords(list){
+const exist=new Set(words.map(w=>w.de.toLowerCase()));
+let added=0,skipped=0;
+for(const w of list){
+if(!w.de||!w.zh||exist.has(w.de.toLowerCase())){skipped++;continue}
+exist.add(w.de.toLowerCase());words.push(w);added++;
+}
+save();return{added,skipped};
+}
+
+btnImport.onclick=()=>{
+const list=[];
+for(const line of importText.value.split('\n')){
+const t=line.trim();if(!t)continue;
+const p=t.split(/[|\t]/).map(s=>s.trim());
+if(p.length>=3)list.push({de:p[0],en:p[1],zh:p.slice(2).join(' | ')});
+else if(p.length===2)list.push({de:p[0],en:'',zh:p[1]});
+}
+if(!list.length){importMsg.className='msg err';importMsg.textContent='没有可导入的行，检查格式。';return}
+const r=addWords(list);
+importMsg.className='msg ok';
+importMsg.textContent='导入成功 '+r.added+' 个'+(r.skipped?'，跳过 '+r.skipped+' 个（重复或缺中文）':'')+'。共 '+words.length+' 个。';
+if(r.added)importText.value='';
+cardQueue=[];
+};
+
+btnSample.onclick=()=>{
+importText.value='der Hund | dog | 狗\ndas Haus | house | 房子\nlernen | to learn | 学习/学会\ndanke | thanks | 谢谢';
+};
+
+btnAddOne.onclick=()=>{
+const de=oneDe.value.trim(),en=oneEn.value.trim(),zh=oneZh.value.trim();
+if(!de||!zh){importMsg.className='msg err';importMsg.textContent='德语和中文不能为空。';return}
+const r=addWords([{de,en,zh}]);
+importMsg.className=r.added?'msg ok':'msg err';
+importMsg.textContent=r.added?'已添加：'+de:'这个德语已经在单词库里了。';
+if(r.added){oneDe.value='';oneEn.value='';oneZh.value='';cardQueue=[]}
+};
+
+function renderList(){
+const q=search.value.trim().toLowerCase();
+if(!words.length){listBox.innerHTML='<p class="hint">单词库是空的，先去导入。</p>';return}
+let html='<table><tr><th>#</th><th>德语</th><th>英文</th><th>中文</th><th></th></tr>';
+words.forEach((w,i)=>{
+if(q&&!(w.de+' '+w.en+' '+w.zh).toLowerCase().includes(q))return;
+html+='<tr><td>'+(i+1)+'</td><td>'+esc(w.de)+'</td><td>'+esc(w.en)+'</td><td>'+esc(w.zh)+'</td><td><button class="del edit" data-i="'+i+'">编辑</button> <button class="del" data-i="'+i+'">删除</button></td></tr>';
+});
+listBox.innerHTML=html+'</table>';
+listBox.querySelectorAll('.edit').forEach(b=>b.onclick=()=>{
+const w=words[Number(b.dataset.i)];
+const de=prompt('德文',w.de);if(de===null)return;
+const en=prompt('英文',w.en);if(en===null)return;
+const zh=prompt('中文',w.zh);if(zh===null)return;
+if(!de.trim()||!zh.trim()){alert('德文和中文不能为空');return}
+words[Number(b.dataset.i)]={de:de.trim(),en:en.trim(),zh:zh.trim()};
+save();renderList();cardQueue=[];
+});
+listBox.querySelectorAll('.del:not(.edit)').forEach(b=>b.onclick=()=>{
+words.splice(Number(b.dataset.i),1);save();renderList();cardQueue=[];
+});
+}
+search.oninput=renderList;
+
+btnClear.onclick=()=>{
+if(words.length&&confirm('确定清空全部 '+words.length+' 个单词？建议先导出备份。')){
+words=[];save();renderList();cardQueue=[];currentCard=null;currentDict=null;
+}};
+
+btnExport.onclick=()=>{
+const a=document.createElement('a');
+a.href=URL.createObjectURL(new Blob([JSON.stringify(words,null,2)],{type:'application/json'}));
+a.download='german-words.json';a.click();URL.revokeObjectURL(a.href);
+};
+
+fileImport.onchange=e=>{
+const f=e.target.files[0];if(!f)return;
+f.text().then(t=>{
+try{
+const data=JSON.parse(t);if(!Array.isArray(data))throw 0;
+words=data.filter(w=>w&&w.de&&w.zh).map(w=>({de:String(w.de),en:String(w.en||''),zh:String(w.zh)}));
+save();renderList();cardQueue=[];alert('恢复成功，共 '+words.length+' 个单词。');
+}catch(err){alert('文件格式不对，导入失败。')}
+});
+e.target.value='';
+};
+let speechRate=Number(localStorage.getItem('speechRate'))||0.9;
+rateRange.value=speechRate;
+rateVal.textContent=speechRate.toFixed(1)+'x';
+rateRange.oninput=()=>{
+  speechRate=Number(rateRange.value);
+  rateVal.textContent=speechRate.toFixed(1)+'x';
+  localStorage.setItem('speechRate',speechRate);
+};
+let deVoice=null;
+function pickVoice(){
+  const vs=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith('de'));
+  deVoice=vs.find(v=>v.name.includes('Google'))||vs.find(v=>v.localService)||vs[0]||null;
+}
+if(window.speechSynthesis){
+  pickVoice();
+  speechSynthesis.onvoiceschanged=pickVoice;
+}
+function speak(text){
+  if(!text||!window.speechSynthesis)return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text);
+  u.lang='de-DE';
+  if(deVoice)u.voice=deVoice;
+  u.rate=speechRate;
+  speechSynthesis.speak(u);
+}
+btnSpeak.onclick=e=>{e.stopPropagation();if(currentCard)speak(currentCard.de)};
+btnSpeak2.onclick=()=>{if(currentDict)speak(currentDict.de)};
+
+function shuffle(arr){
+const a=arr.slice();
+for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
+return a;
+}
+
+function nextCard(){
+if(!words.length){currentCard=null;cardDe.textContent='先去导入单词';cardMean.style.display='none';return}
+if(!cardQueue.length)cardQueue=shuffle(words);
+currentCard=cardQueue.pop();cardFlipped=false;
+cardDe.textContent=currentCard.de;
+cardMean.textContent=currentCard.zh+(currentCard.en?'  ·  '+currentCard.en:'');
+cardMean.style.display='none';
+cardTip.textContent='点击卡片翻面 · 本轮还剩 '+cardQueue.length+' 张';
+cardStats.textContent='本次：认识 '+cardKnow+' · 不认识 '+cardUnknown+' · 共 '+words.length+' 个';
+}
+flashCard.onclick=()=>{
+if(!currentCard)return;
+cardFlipped=!cardFlipped;
+cardMean.style.display=cardFlipped?'block':'none';
+cardTip.textContent=cardFlipped?'点“认识”或“不认识”':'点击卡片翻面';
+};
+btnKnow.onclick=()=>{if(currentCard){cardKnow++;nextCard()}};
+btnUnknown.onclick=()=>{if(currentCard){cardUnknown++;cardQueue.unshift(currentCard);nextCard()}};
+btnNextCard.onclick=nextCard;
+
+function norm(s){
+  return String(s).toLowerCase()
+    .replace(/you're/g,'you are').replace(/don't/g,'do not')
+    .replace(/[\s，。、；;,.!?！？'"“”‘’()（）]/g,'');
+}
+function stripLead(s){
+  return s.replace(/^(to|a|an|the)/,'');
+}
+function answersOf(w,lang){
+  const raw=(lang==='en'?w.en:w.zh).replace(/\(.*?\)|（.*?）/g,'');
+  return raw.split(/[/；;、]/).map(x=>stripLead(norm(x))).filter(Boolean);
+}
+
+function newDict(){
+const lang=dictLang.value;
+const pool=words.filter(w=>answersOf(w,lang).length);
+dictResult.textContent='';dictResult.className='result';dictInput.value='';
+if(!pool.length){
+currentDict=null;
+dictDe.textContent=words.length?'没有带'+(lang==='en'?'英文':'中文')+'意思的单词':'先去导入单词';
+return;
+}
+let next;
+do{next=pool[Math.floor(Math.random()*pool.length)]}
+while(pool.length>1&&currentDict&&next.de===currentDict.de);
+currentDict=next;dictDe.textContent=currentDict.de;dictInput.focus();updateDictStats();
+}
+function updateDictStats(){
+dictStats.textContent='本次：答对 '+dictRight+' · 答错 '+dictWrong;
+wrongBox.innerHTML=wrongList.length?'<p class="hint">错词：'+wrongList.map(w=>esc(w.de)+' = '+esc(w.zh)).join('；')+'</p>':'';
+}
+function checkDict(){
+if(!currentDict)return;
+const lang=dictLang.value,input=norm(dictInput.value);
+if(!input){dictResult.className='result err';dictResult.textContent='先输入意思。';return}
+if(answersOf(currentDict,lang).includes(stripLead(input))){
+dictRight++;dictResult.className='result ok';
+dictResult.textContent='✓ 对了：'+currentDict.de+' = '+currentDict.zh+(currentDict.en?'（'+currentDict.en+'）':'');
+updateDictStats();setTimeout(newDict,900);
+}else{
+dictWrong++;
+if(!wrongList.some(w=>w.de===currentDict.de))wrongList.push(currentDict);
+dictResult.className='result err';
+dictResult.textContent='✗ 不对，正确答案：'+(lang==='en'?currentDict.en:currentDict.zh)+'。再试一次或换一个。';
+updateDictStats();
+}
+}
+btnCheck.onclick=checkDict;
+dictInput.addEventListener('keydown',e=>{if(e.key==='Enter')checkDict()});
+btnNewDict.onclick=newDict;
+dictLang.onchange=newDict;
+btnShowAnswer.onclick=()=>{
+if(!currentDict)return;
+dictResult.className='result';
+dictResult.textContent=currentDict.de+' = '+currentDict.zh+(currentDict.en?'（'+currentDict.en+'）':'');
+};
+
+save();renderList();
+</script>
+</body>
+</html>
